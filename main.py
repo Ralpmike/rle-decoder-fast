@@ -1,5 +1,7 @@
+# Run-length decoder, tuned for CPU time (incl. start-up): no `re`, only modules Python has
+# already loaded (os) or built in (_operator), 3 big C-level passes instead of a Python loop.
 import os
-from _operator import mul
+from _operator import mul  # built-in module: faster than str.__mul__ and costs no import
 
 B = getattr(os, "O_BINARY", 0)
 
