@@ -23,14 +23,14 @@ def main():
         os._exit(0)
 
     from _struct import Struct
+    from _operator import itemgetter  # built in: picks every run in one C call
     # "a3b2c1" -> letters to 's' -> "s3s2s1": from one 's' to the next is a struct field
     # "3s" whose argument is a long run of that letter; packing copies its first 3 bytes.
     f = data.translate(bytes.maketrans(b'abcdefghijklmnopqrstuvwxyz', b's' * 26), b'\r\n') + b's'
-    run = [None] * 123
+    run = [b''] * 123  # index 10 (LF): an empty extra argument, so itemgetter always gives a tuple
     for c in range(97, 123):
         if c in data:
             run[c] = bytes((c,)) * 20000  # covers nearly every count; a longer one leaves NUL padding
-    get = run.__getitem__
     find = f.find
     a = 0
     end = len(f) - 1
@@ -40,7 +40,7 @@ def main():
             b = end
         letters = data[a:b].translate(None, b'0123456789\r\n')
         # Struct() is not cached, unlike struct.pack, so each stretch's memory is freed and reused
-        out = Struct(f[a + 1:b + 1]).pack(*map(get, letters))
+        out = Struct(f[a + 1:b + 1] + b'0s').pack(*itemgetter(*letters, 10)(run))
         if b'\0' in out:
             # a count above 20000 here: size the runs to the longest count the line can hold
             zeros = data.translate(bytes.maketrans(b'0123456789', b'0' * 10))
