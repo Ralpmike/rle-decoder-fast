@@ -15,24 +15,27 @@ def main():
     o = os.getenv('MAKEFUN_OUTPUT_DIR') or '/output'
     name = os.listdir(d)[0]
     data = os.read(os.open(d + '/' + name, os.O_RDONLY | B), 1 << 20)
-    # The line "a3b2c1" read as a struct format ("s3s2s1" + "s") is the fields 1s, 3s, 2s, 1s:
-    # an 's' field of width n copies the first n bytes of its argument. So if the argument for
-    # a letter is that letter repeated at least as often as any count, ONE pack() call
-    # writes every run, with no per-pair Python code besides the argument lookup.
-    fmt = data.translate(TO_S, b'\r\n')  # (a stray CR is ignored; inputs only have the LF)
-    # longest count (in digits): all digits -> '0', then look for the longest run of zeros
-    zeros = data.translate(TO_ZERO)
-    k = 7
-    while k > 1 and b'0' * k not in zeros:
-        k -= 1
-    m = min(10 ** k - 1, 1000000)  # no count is larger than this
+    # The line "a3b2c1" with letters -> 's', minus its first byte, is "3s2s1"; add "ss" and it
+    # is the struct format of fields 3s, 2s, 1s, 1s. An 's' field of width n copies the first
+    # n bytes of its argument, so if the argument for a letter is that letter repeated at
+    # least as often as any count, ONE pack() call writes every run (the last field is the LF).
+    fmt = b'<' + data.translate(TO_S, b'\r\n')[1:] + b'ss'  # (a stray CR is ignored)
     letters = data.translate(None, b'0123456789\r\n')
-    run = [None] * 123
-    for c in range(97, 123):
-        if c in letters:
+    present = [c for c in range(97, 123) if c in letters]
+    m = 20000  # covers nearly every count; a longer one shows up as NUL padding
+    while True:
+        run = [None] * 123
+        for c in present:
             run[c] = bytes((c,)) * m
-    # first field is a 1-byte dummy (its NUL is cut off); the last is the final LF
-    out = pack(b'<' + fmt + b'ss', b'', *map(run.__getitem__, letters), b'\n')[1:]
+        out = pack(fmt, *map(run.__getitem__, letters), b'\n')
+        if b'\0' not in out:
+            break
+        # some count is above m: find the longest count (in digits) and size the runs to it
+        zeros = data.translate(TO_ZERO)
+        k = 7
+        while k > 1 and b'0' * k not in zeros:
+            k -= 1
+        m = min(10 ** k - 1, 1000000)  # no count is larger than this
     fd = os.open(o + '/' + name[:-3] + '.out', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | B, 0o644)
     while out:
         out = out[os.write(fd, out):]
