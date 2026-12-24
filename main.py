@@ -14,6 +14,7 @@ def main():
     fd = os.open(o + '/' + name[:-3] + '.out', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | B, 0o644)
     w = os.write
     if len(data) < 3000:
+        # short line (up to a few hundred pairs): loading struct would cost more than it saves
         counts = data.translate(bytes.maketrans(b'abcdefghijklmnopqrstuvwxyz', b' ' * 26)).split()
         letters = data.translate(None, b'0123456789\r\n')
         out = b''.join([bytes((c,)) * int(n) for c, n in zip(letters, counts)]) + b'\n'
