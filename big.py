@@ -1,12 +1,9 @@
-# Read by main.py, in main.py's names, when the stretch data[a:b] holds a count above 20000:
-# pack it again with runs as long as the longest count the line can hold.
-zeros = data.translate(bytes.maketrans(b'0123456789', b'0' * 10))
-k = 7
-while k > 1 and b'0' * k not in zeros:
-    k -= 1
-big = min(10 ** k - 1, 1000000)
-letters = data[a:b].translate(None, b'0123456789\n')
-long = [None] * 123
-for c in set(letters):
-    long[c] = bytes((c,)) * big
-out = Struct(f[a + 1:b + 1]).pack(*map(long.__getitem__, letters))
+# Read by main.py, in main.py's names, when the stretch data[a:a + b] holds a count above the
+# runs' length. The first time, lengthen the runs to 20000 (the longest count of the brief's long
+# tail) and pack again; a count above that is decoded pair by pair (the stretch has ~1000 pairs).
+if len(run[letters[0]]) < 20000:
+    run[97:] = [bytes((c,)) * (20000 * (c in data)) for c in range(97, 123)]
+    out = run[0](*map(run.__getitem__, letters))
+if b'\0' in out:
+    counts = data[a:a + b].translate(bytes.maketrans(b'abcdefghijklmnopqrstuvwxyz', b' ' * 26)).split()
+    out = b''.join([bytes((c,)) * int(k) for c, k in zip(letters, counts)])
