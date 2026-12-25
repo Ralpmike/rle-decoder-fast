@@ -9,18 +9,25 @@ fd = os.open((os.getenv('MAKEFUN_OUTPUT_DIR') or '/output') + '/' + name[:-3] + 
 if len(data) < 3000:
     exec(open(__file__[:-7] + 'short.py').read())  # a plain loop, without loading struct
 from _struct import Struct
-from _operator import itemgetter  # built in: picks every run in one C call
 # "a3b2c1" -> letters to 's' -> "s3s2s1": from one 's' to the next is a struct field "3s"
 # whose argument is a long run of that letter; packing copies its first 3 bytes.
 f = data.translate(bytes.maketrans(b'abcdefghijklmnopqrstuvwxyz', b's' * 26), b'\n') + b's'
-run = [b''] * 97 + [bytes((c,)) * (20000 * (c in data)) for c in range(97, 123)]  # letters in the line; run[10] (LF) is empty
+# The runs are handed to pack by a small code object built for each stretch: constant c is
+# the run of letter c, so the bytecode is LOAD_CONST (83, 'S') then the letter, once a pair.
+run = [None] * 97 + [bytes((c,)) * (20000 * (c in data)) for c in range(97, 123)]
+code = compile('0', '', 'eval')
 a = 0
 end = len(f) - 1
 while a < end:
-    b = f.find(b's', min(a + 8192, end))  # about 8 KB of the line, cut before a letter
-    # Struct() is not cached, unlike struct.pack, so each stretch's memory is freed and reused;
-    # the extra empty field "0s" takes run[10], so itemgetter always gives a tuple
-    out = Struct(f[a + 1:b + 1] + b'0s').pack(*itemgetter(*data[a:b].translate(None, b'0123456789\n'), 10)(run))
+    b = f.find(b"s", min(a + 3000, end))  # about 3 KB of the line, cut before a letter
+    letters = data[a:b].translate(None, b'0123456789\n')
+    n = len(letters)
+    body = bytearray(b'S') * (2 * n)
+    body[1::2] = letters
+    run[0] = Struct(f[a + 1:b + 1]).pack
+    # RESUME, LOAD_CONST 0 (pack), PUSH_NULL, the runs, CALL n (with its 3 cache entries), RETURN_VALUE
+    out = eval(code.replace(co_code=b'\x95\x00S\x00"\x00' + body + bytes((71, n >> 8, 53, n & 255, 0, 0, 0, 0, 0, 0, 36, 0)),
+                            co_consts=tuple(run), co_stacksize=n + 2))
     if b'\0' in out:
         exec(open(__file__[:-7] + 'big.py').read())  # a count above 20000 left NUL padding
     while out:
